@@ -3,10 +3,11 @@
 import os
 import sys
 import tempfile
-import traceback
+from datetime import datetime, timezone
 from pathlib import Path
 
 import modal
+from fastapi import HTTPException, Request
 
 app = modal.App("opendraft-generation")
 image = (
@@ -19,6 +20,7 @@ image = (
         "shared-mime-info",
     )
     .pip_install(
+        "fastapi>=0.115.0",
         "anthropic>=0.20.0",
         "openai>=1.0.0",
         "google-genai>=1.0.0",
@@ -73,7 +75,7 @@ def run_generation(job_id: str, request_data: dict):
         "status": "running",
         "current_phase": "generation",
         "progress_percent": 5,
-        "updated_at": "now()",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     })
 
     try:
@@ -125,12 +127,13 @@ def run_generation(job_id: str, request_data: dict):
         raise
 
 
-@app.function(image=modal.Image.debian_slim(python_version="3.12"))
-@modal.web_endpoint(method="POST")
-async def submit(request):
+@app.function(
+    image=modal.Image.debian_slim(python_version="3.12").pip_install("fastapi>=0.115.0"),
+    secrets=[modal.Secret.from_name("opendraft-runtime")],
+)
+@modal.fastapi_endpoint(method="POST", label="submit")
+async def submit(request: Request):
     """Authenticated dispatch endpoint called by the Vercel API."""
-    from fastapi import HTTPException
-
     expected = os.environ.get("MODAL_API_TOKEN", "")
     supplied = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
     if not expected or not supplied or supplied != expected:
