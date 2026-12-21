@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import modal
+sys.path.insert(0, "/root/engine")
 from fastapi import HTTPException, Request
 
 app = modal.App("opendraft-generation")
